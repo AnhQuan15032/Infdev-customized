@@ -108,6 +108,11 @@ public final class GL11 {
     private static Buffer tpClient;
 
     private static int arrayBufferBound;
+    // client-array enable tracking (GLES10 has no glIsEnabled binding);
+    // all three arrays default to disabled in GL
+    private static boolean csVertex;
+    private static boolean csTexCoord;
+    private static boolean csColor;
     private static final HashMap<Integer, byte[]> VBO_STORE = new HashMap<Integer, byte[]>();
     private static int nextBufferId = 1;
     private static int nextQueryId = 1;
@@ -747,6 +752,13 @@ public final class GL11 {
             return;
         }
         GLES10.glEnableClientState(array);
+        if (array == 0x8074) {
+            csVertex = true;
+        } else if (array == 0x8078) {
+            csTexCoord = true;
+        } else if (array == 0x8076) {
+            csColor = true;
+        }
     }
 
     public static void glDisableClientState(int array) {
@@ -754,6 +766,13 @@ public final class GL11 {
             return;
         }
         GLES10.glDisableClientState(array);
+        if (array == 0x8074) {
+            csVertex = false;
+        } else if (array == 0x8078) {
+            csTexCoord = false;
+        } else if (array == 0x8076) {
+            csColor = false;
+        }
     }
 
     public static void glTexParameteri(int target, int pname, int param) {
@@ -1093,12 +1112,12 @@ public final class GL11 {
         FloatBuffer vb = directFloat(verts);
         FloatBuffer tb = directFloat(texs);
         FloatBuffer cb = directFloat(cols);
-        boolean hadV = GLES10.glIsEnabled(0x8074 /* GL_VERTEX_ARRAY */);
-        boolean hadT = GLES10.glIsEnabled(0x8078 /* GL_TEXTURE_COORD_ARRAY */);
-        boolean hadC = GLES10.glIsEnabled(0x8076 /* GL_COLOR_ARRAY */);
+        boolean hadV = csVertex;
+        boolean hadT = csTexCoord;
+        boolean hadC = csColor;
         int prevBuffer = arrayBufferBound;
         if (prevBuffer != 0) {
-            glBindBuffer(0x8892 /* GL_ARRAY_BUFFER */, 0);
+            bindBuffer(ARRAY_BUFFER_ARB, 0);
         }
         GLES10.glEnableClientState(0x8074);
         GLES10.glEnableClientState(0x8078);
@@ -1116,8 +1135,11 @@ public final class GL11 {
         if (!hadC) {
             GLES10.glDisableClientState(0x8076);
         }
+        csVertex = hadV;
+        csTexCoord = hadT;
+        csColor = hadC;
         if (prevBuffer != 0) {
-            glBindBuffer(0x8892, prevBuffer);
+            bindBuffer(ARRAY_BUFFER_ARB, prevBuffer);
         }
     }
 
