@@ -597,7 +597,7 @@ def main():
     args = ap.parse_args()
 
     game = load_zip_classes(args.game)
-    shims = load_dir_classes(args.shims) if args.shims and os.path.isdir(args.shims) else {}
+    shims = load_dir_classes(args.shims) if args.shims else {}
     glue = load_dir_classes(args.glue) if args.glue and os.path.isdir(args.glue) else {}
     android = load_zip_classes(args.android)
     shim_src = load_shim_sources(args.shim_src) if args.shim_src else {}
