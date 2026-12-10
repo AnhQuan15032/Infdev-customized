@@ -8,6 +8,8 @@
 # Output: build/android/infdev-godmode.apk
 set -euo pipefail
 
+trap 'rc=$?; echo "::error title=build-apk failed::${BASH_SOURCE[0]}:${LINENO} exit=${rc} cmd=${BASH_COMMAND}"; exit $rc' ERR
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 mkdir -p build/android
@@ -31,6 +33,9 @@ AJ="$(ls "$ANDROID_HOME"/platforms/android-*/android.jar 2>/dev/null | sort -V |
 if [ -z "${AJ:-}" ]; then
     echo "== no android.jar found; installing platform =="
     SDKMANAGER="$(find_sdk_tool sdkmanager || true)"
+    if [ -n "$SDKMANAGER" ]; then
+        yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+    fi
     if [ -z "$SDKMANAGER" ]; then
         echo "== sdkmanager missing; downloading commandline tools =="
         CLT="$HOME/android-cmdline-tools"
@@ -59,15 +64,22 @@ echo "== android.jar: $AJ"
 AAPT2="$(find_sdk_tool aapt2 || true)"
 ZIPALIGN="$(find_sdk_tool zipalign || true)"
 APKSIGNER="$(find_sdk_tool apksigner || true)"
+D8="$(find_sdk_tool d8 || true)"
 if [ -z "${AAPT2:-}" ] || [ -z "${ZIPALIGN:-}" ] || [ -z "${APKSIGNER:-}" ]; then
     echo "== build-tools missing; installing =="
     SDKMANAGER="$(find_sdk_tool sdkmanager)"
+    yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
     yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "build-tools;34.0.0" \
         || yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "build-tools;33.0.2"
     AAPT2="$(find_sdk_tool aapt2)"
     ZIPALIGN="$(find_sdk_tool zipalign)"
     APKSIGNER="$(find_sdk_tool apksigner)"
+    D8="$(find_sdk_tool d8 || true)"
 fi
+if [ -z "${D8:-}" ]; then
+    D8="d8"
+fi
+echo "== d8: $D8"
 echo "== aapt2: $AAPT2"
 
 GAME_JAR="${GAME_JAR:-$ROOT/inf-20100630-1835.jar}"
@@ -126,11 +138,11 @@ rm -rf "$DEX_APK" "$DEX_GAME"
 mkdir -p "$DEX_APK" "$DEX_GAME"
 echo "== d8: runtime dex"
 find "$OUT" "$OUT_JDK" -name '*.class' > build/android/apk-classes.txt
-d8 --release --min-api 21 --lib "$AJ" --output "$DEX_APK" \
+"$D8" --release --min-api 21 --lib "$AJ" --output "$DEX_APK" \
     $(cat build/android/apk-classes.txt)
 echo "== d8: game dex"
 find "$OUT_GLUE" -name '*.class' > build/android/glue-classes.txt
-d8 --release --min-api 21 --lib "$AJ" --output "$DEX_GAME" \
+"$D8" --release --min-api 21 --lib "$AJ" --output "$DEX_GAME" \
     "$GAME_JAR" $(cat build/android/glue-classes.txt)
 
 # ---------------------------------------------------------------------------
