@@ -10,6 +10,17 @@ set -euo pipefail
 
 trap 'rc=$?; echo "::error title=build-apk failed::${BASH_SOURCE[0]}:${LINENO} exit=${rc} cmd=${BASH_COMMAND}"; exit $rc' ERR
 
+run_logged() {
+    local log="$1"
+    shift
+    if ! "$@" >"$log" 2>&1; then
+        echo "::error title=$(basename "$1") failed::$(tail -c 1800 "$log" | tr '\n' '|')"
+        cat "$log"
+        exit 1
+    fi
+    cat "$log"
+}
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 mkdir -p build/android
@@ -99,7 +110,8 @@ mkdir -p "$OUT_JDK" "$OUT"
 
 find android/shim-jdk/src -name '*.java' > build/android/jdk-sources.txt
 echo "== compiling java.*/javax.* shims ($(wc -l < build/android/jdk-sources.txt) files)"
-javac -g -nowarn \
+run_logged build/android/javac-jdk.log \
+    javac -g -nowarn \
     --patch-module java.desktop=android/shim-jdk/src \
     --add-reads java.desktop=ALL-UNNAMED \
     -cp "$AJ" \
@@ -107,7 +119,8 @@ javac -g -nowarn \
 
 find android/shim/src -name '*.java' > build/android/shim-sources.txt
 echo "== compiling org.lwjgl/infdev.android shims ($(wc -l < build/android/shim-sources.txt) files)"
-javac -g -nowarn -cp "$AJ" -d "$OUT" @build/android/shim-sources.txt
+run_logged build/android/javac-shim.log \
+    javac -g -nowarn -cp "$AJ" -d "$OUT" @build/android/shim-sources.txt
 
 # ---------------------------------------------------------------------------
 # 3. Compile Android glue (extends aw from the game jar)
@@ -116,13 +129,15 @@ OUT_GLUE="$ROOT/build/android/glue"
 rm -rf "$OUT_GLUE"
 mkdir -p "$OUT_GLUE"
 echo "== compiling game glue"
-javac -g -nowarn -source 8 -target 8 -cp "$GAME_JAR" -d "$OUT_GLUE" android/game/src/*.java
+run_logged build/android/javac-glue.log \
+    javac -g -nowarn -source 8 -target 8 -cp "$GAME_JAR" -d "$OUT_GLUE" android/game/src/*.java
 
 # ---------------------------------------------------------------------------
 # 4. linkcheck gate: game + shims + glue vs real android.jar
 # ---------------------------------------------------------------------------
 echo "== linkcheck"
-python3 android/tools/linkcheck.py \
+run_logged build/android/linkcheck.log \
+    python3 android/tools/linkcheck.py \
     --game "$GAME_JAR" \
     --shims "$OUT:$OUT_JDK" \
     --glue "$OUT_GLUE" \
