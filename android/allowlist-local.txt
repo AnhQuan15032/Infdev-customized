@@ -18,3 +18,4 @@ java.util.regex.
 java.util.zip.
 javax.crypto.
 javax.net.
+java/lang/invoke/

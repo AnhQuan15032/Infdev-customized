@@ -4,3 +4,5 @@
 java/applet/
 net/minecraft/client/MinecraftApplet
 net/minecraft/isom/IsomPreviewApplet
+# compiled at source 17 -> string-concat invokedynamic; d8 desugars it
+java/lang/invoke/

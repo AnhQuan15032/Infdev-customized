@@ -167,7 +167,7 @@ public final class GL11 {
         }
         ByteBuffer bb = ByteBuffer.allocateDirect(data.length).order(ByteOrder.nativeOrder());
         bb.put(data);
-        bb.flip();
+        ((Buffer) bb).flip();
         if (type == FLOAT_TYPE) {
             return bb.asFloatBuffer();
         }
@@ -531,6 +531,10 @@ public final class GL11 {
     }
 
     public static void glColor3f(float r, float g, float b) {
+        curR = r;
+        curG = g;
+        curB = b;
+        curA = 1.0f;
         if (rec(OP_COLOR3, Float.valueOf(r), Float.valueOf(g), Float.valueOf(b))) {
             return;
         }
@@ -538,6 +542,10 @@ public final class GL11 {
     }
 
     public static void glColor4f(float r, float g, float b, float a) {
+        curR = r;
+        curG = g;
+        curB = b;
+        curA = a;
         if (rec(OP_COLOR4, Float.valueOf(r), Float.valueOf(g), Float.valueOf(b),
                 Float.valueOf(a))) {
             return;
@@ -638,7 +646,7 @@ public final class GL11 {
         }
         FloatBuffer fb = org.lwjgl.BufferUtils.createFloatBuffer(16);
         fb.put(m);
-        fb.flip();
+        ((Buffer) fb).flip();
         GLES10.glMultMatrixf(fb);
     }
 
@@ -952,6 +960,173 @@ public final class GL11 {
         int[] tmp = new int[n];
         dup.get(tmp);
         GLES10.glDeleteTextures(n, tmp, 0);
+    }
+
+    public static int glGenTextures() {
+        int[] a = new int[1];
+        GLES10.glGenTextures(1, a, 0);
+        return a[0];
+    }
+
+    public static void glDeleteTextures(int id) {
+        int[] a = new int[]{id};
+        GLES10.glDeleteTextures(1, a, 0);
+    }
+
+    // ------------------------------------------------------------------
+    // immediate mode (glBegin/glEnd) -- GLES1 has none, so vertices are
+    // accumulated and drawn with client arrays at glEnd. Used by the
+    // RenderScale blit quad (GL_QUADS -> triangles).
+    // ------------------------------------------------------------------
+    private static final int MAX_IMM = 4096;
+    private static final float[] IMM_V = new float[MAX_IMM * 3];
+    private static final float[] IMM_T = new float[MAX_IMM * 2];
+    private static final float[] IMM_C = new float[MAX_IMM * 4];
+    private static int immCount;
+    private static int immMode;
+    private static float curS;
+    private static float curT;
+    private static float curR = 1.0f;
+    private static float curG = 1.0f;
+    private static float curB = 1.0f;
+    private static float curA = 1.0f;
+
+    public static void glBegin(int mode) {
+        immCount = 0;
+        immMode = mode;
+    }
+
+    public static void glEnd() {
+        flushImmediate();
+    }
+
+    public static void glTexCoord2f(float s, float t) {
+        curS = s;
+        curT = t;
+    }
+
+    public static void glVertex2f(float x, float y) {
+        if (immCount >= MAX_IMM) {
+            return;
+        }
+        int v = immCount * 3;
+        IMM_V[v] = x;
+        IMM_V[v + 1] = y;
+        IMM_V[v + 2] = 0.0f;
+        int tc = immCount * 2;
+        IMM_T[tc] = curS;
+        IMM_T[tc + 1] = curT;
+        int c = immCount * 4;
+        IMM_C[c] = curR;
+        IMM_C[c + 1] = curG;
+        IMM_C[c + 2] = curB;
+        IMM_C[c + 3] = curA;
+        immCount++;
+    }
+
+    public static void glVertex3f(float x, float y, float z) {
+        if (immCount >= MAX_IMM) {
+            return;
+        }
+        int v = immCount * 3;
+        IMM_V[v] = x;
+        IMM_V[v + 1] = y;
+        IMM_V[v + 2] = z;
+        int tc = immCount * 2;
+        IMM_T[tc] = curS;
+        IMM_T[tc + 1] = curT;
+        int c = immCount * 4;
+        IMM_C[c] = curR;
+        IMM_C[c + 1] = curG;
+        IMM_C[c + 2] = curB;
+        IMM_C[c + 3] = curA;
+        immCount++;
+    }
+
+    private static void flushImmediate() {
+        int n = immCount;
+        immCount = 0;
+        if (n == 0) {
+            return;
+        }
+        int[] idx;
+        int drawMode;
+        if (immMode == 7 /* GL_QUADS */) {
+            int quads = n / 4;
+            if (quads == 0) {
+                return;
+            }
+            idx = new int[quads * 6];
+            int w = 0;
+            for (int q = 0; q < quads; q++) {
+                int b = q * 4;
+                idx[w++] = b;
+                idx[w++] = b + 1;
+                idx[w++] = b + 2;
+                idx[w++] = b;
+                idx[w++] = b + 2;
+                idx[w++] = b + 3;
+            }
+            drawMode = 4; /* GL_TRIANGLES */
+        } else {
+            idx = new int[n];
+            for (int i = 0; i < n; i++) {
+                idx[i] = i;
+            }
+            drawMode = immMode;
+        }
+        float[] verts = new float[idx.length * 3];
+        float[] texs = new float[idx.length * 2];
+        float[] cols = new float[idx.length * 4];
+        for (int i = 0; i < idx.length; i++) {
+            int s = idx[i];
+            verts[i * 3] = IMM_V[s * 3];
+            verts[i * 3 + 1] = IMM_V[s * 3 + 1];
+            verts[i * 3 + 2] = IMM_V[s * 3 + 2];
+            texs[i * 2] = IMM_T[s * 2];
+            texs[i * 2 + 1] = IMM_T[s * 2 + 1];
+            cols[i * 4] = IMM_C[s * 4];
+            cols[i * 4 + 1] = IMM_C[s * 4 + 1];
+            cols[i * 4 + 2] = IMM_C[s * 4 + 2];
+            cols[i * 4 + 3] = IMM_C[s * 4 + 3];
+        }
+        FloatBuffer vb = directFloat(verts);
+        FloatBuffer tb = directFloat(texs);
+        FloatBuffer cb = directFloat(cols);
+        boolean hadV = GLES10.glIsEnabled(0x8074 /* GL_VERTEX_ARRAY */);
+        boolean hadT = GLES10.glIsEnabled(0x8078 /* GL_TEXTURE_COORD_ARRAY */);
+        boolean hadC = GLES10.glIsEnabled(0x8076 /* GL_COLOR_ARRAY */);
+        int prevBuffer = arrayBufferBound;
+        if (prevBuffer != 0) {
+            glBindBuffer(0x8892 /* GL_ARRAY_BUFFER */, 0);
+        }
+        GLES10.glEnableClientState(0x8074);
+        GLES10.glEnableClientState(0x8078);
+        GLES10.glEnableClientState(0x8076);
+        GLES10.glVertexPointer(3, FLOAT_TYPE, 0, vb);
+        GLES10.glTexCoordPointer(2, FLOAT_TYPE, 0, tb);
+        GLES10.glColorPointer(4, FLOAT_TYPE, 0, cb);
+        GLES10.glDrawArrays(drawMode, 0, idx.length);
+        if (!hadV) {
+            GLES10.glDisableClientState(0x8074);
+        }
+        if (!hadT) {
+            GLES10.glDisableClientState(0x8078);
+        }
+        if (!hadC) {
+            GLES10.glDisableClientState(0x8076);
+        }
+        if (prevBuffer != 0) {
+            glBindBuffer(0x8892, prevBuffer);
+        }
+    }
+
+    private static FloatBuffer directFloat(float[] data) {
+        FloatBuffer fb = ByteBuffer.allocateDirect(data.length * 4)
+                .order(ByteOrder.nativeOrder()).asFloatBuffer();
+        fb.put(data);
+        ((Buffer) fb).flip();
+        return fb;
     }
 
     public static int glGetError() {
