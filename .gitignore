@@ -1,0 +1,5 @@
+build/
+extracted-src/
+*.apk
+*.dex
+__pycache__/

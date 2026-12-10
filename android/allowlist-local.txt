@@ -1,0 +1,20 @@
+# Local-dev superset: android.jar is not available in the sandbox, so the
+# java.* packages it provides are trusted here. CI uses allowlist-ci.txt
+# with the real android.jar.
+java/applet/
+net/minecraft/client/MinecraftApplet
+net/minecraft/isom/IsomPreviewApplet
+java.lang.
+java.util.
+java.io.
+java.nio.
+java.net.
+java.text.
+java.math.
+java.security.
+java.sql.
+java.util.concurrent.
+java.util.regex.
+java.util.zip.
+javax.crypto.
+javax.net.

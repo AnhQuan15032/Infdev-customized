@@ -56,3 +56,34 @@ jobs:
         with:
           name: inf-20100630-1835-godmode
           path: inf-20100630-1835-godmode-src/inf-20100630-1835-godmode.jar
+
+  build-apk:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Fetch godmode jar
+        uses: actions/download-artifact@v4
+        with:
+          name: inf-20100630-1835-godmode
+          path: apk-input
+
+      - name: Build signed APK
+        env:
+          GAME_JAR: ${{ github.workspace }}/apk-input/inf-20100630-1835-godmode.jar
+        run: bash android/build-apk.sh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: infdev-godmode-android
+          path: build/android/infdev-godmode.apk
+          if-no-files-found: error

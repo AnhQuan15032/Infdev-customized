@@ -1,0 +1,6 @@
+# Classes whose references never execute on Android (guarded by null checks
+# in aw.run/a: this.z (MinecraftApplet) is always null, this.k (Canvas) is
+# always null). They are skipped by linkcheck.
+java/applet/
+net/minecraft/client/MinecraftApplet
+net/minecraft/isom/IsomPreviewApplet
