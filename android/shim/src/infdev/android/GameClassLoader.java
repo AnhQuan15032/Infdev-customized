@@ -53,7 +53,7 @@ public class GameClassLoader extends DexClassLoader {
                                 ZipEntry ze = gameZip.getEntry(entry);
                                 return ze == null ? null
                                         : gameZip.getInputStream(ze);
-                            } catch (Exception e) {
+                            } catch (Exception inner) {
                                 return null;
                             }
                         }

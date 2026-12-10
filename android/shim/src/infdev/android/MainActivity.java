@@ -48,6 +48,11 @@ public class MainActivity extends Activity {
     // synthesized movement keys
     private boolean keyW, keyA, keyS, keyD;
 
+    // previous touch positions per pointer index (look deltas)
+    private final float[] prevX = new float[32];
+    private final float[] prevY = new float[32];
+    private final boolean[] prevValid = new boolean[32];
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -215,6 +220,12 @@ public class MainActivity extends Activity {
                 float y = event.getY(index);
                 int vw = surfaceView.getWidth();
                 int vh = surfaceView.getHeight();
+                int idx = event.getActionIndex();
+                if (idx >= 0 && idx < prevX.length) {
+                    prevX[idx] = x;
+                    prevY[idx] = y;
+                    prevValid[idx] = true;
+                }
                 if (pointerCount == 1) {
                     downTime = System.currentTimeMillis();
                     downX = x;
@@ -236,11 +247,14 @@ public class MainActivity extends Activity {
                 break;
             }
             case MotionEvent.ACTION_MOVE: {
-                for (int i = 0; i < event.getPointerCount(); i++) {
+                for (int i = 0; i < event.getPointerCount() && i < prevX.length; i++) {
                     float x = event.getX(i);
                     float y = event.getY(i);
-                    float px = event.getHistoricalX(i, event.getHistoricalSize(i) - 1);
-                    float py = event.getHistoricalY(i, event.getHistoricalSize(i) - 1);
+                    float px = prevValid[i] ? prevX[i] : x;
+                    float py = prevValid[i] ? prevY[i] : y;
+                    prevX[i] = x;
+                    prevY[i] = y;
+                    prevValid[i] = true;
                     int dx = Math.round(x - px);
                     int dy = Math.round(y - py);
                     if (moveMode == MOVE_STICK && i == 0) {

@@ -142,8 +142,8 @@ public final class AndroidGL {
             throw new IllegalStateException("eglMakeCurrent failed: 0x"
                     + Integer.toHexString(egl.eglGetError()));
         }
-        // vsync on
-        egl.eglSwapInterval(display, 1);
+        // (no eglSwapInterval in the EGL10 Java binding; the window
+        // surface swaps are vsync'd by default on Android)
     }
 
     /** Called from the game thread by Display.swapBuffers(). */
