@@ -30,8 +30,16 @@ jobs:
 
       - name: Build godmode jar
         env:
-          LWJGL_DIR: ${{ github.workspace }}/lwjgl
-        run: sh inf-20100630-1835-godmode-src/build.sh "$GITHUB_WORKSPACE/inf-20100630-1835.jar"
+          LWJGL_DIR: ${{ github.workspace }}/lwjgl/lwjgl.jar:${{ github.workspace }}/lwjgl/lwjgl_util.jar
+        run: |
+          sh inf-20100630-1835-godmode-src/build.sh "$GITHUB_WORKSPACE/inf-20100630-1835.jar" > build.log 2>&1 || status=$?
+          if [ "${status:-0}" != "0" ]; then
+            echo "----- build.log tail -----"
+            tail -c 4000 build.log
+            echo "::error title=build.sh failed::$(tail -c 2500 build.log | tr '\n' ' ')"
+            exit 1
+          fi
+          cat build.log
 
       - name: Verify output
         run: |
