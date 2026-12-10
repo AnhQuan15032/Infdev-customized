@@ -14,7 +14,8 @@ run_logged() {
     local log="$1"
     shift
     if ! "$@" >"$log" 2>&1; then
-        echo "::error title=$(basename "$1") failed::$(tail -c 1800 "$log" | tr '\n' '|')"
+        echo "::error title=$(basename "$1") failed (head)::$(head -c 1200 "$log" | tr '\n' '|')"
+        echo "::error title=$(basename "$1") failed (tail)::$(tail -c 1800 "$log" | tr '\n' '|')"
         cat "$log"
         exit 1
     fi

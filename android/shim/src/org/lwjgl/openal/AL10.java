@@ -20,6 +20,7 @@ import java.util.HashMap;
  */
 public final class AL10 {
     public static final int AL_NO_ERROR = 0;
+    public static final int AL_SOURCE_STATE = 0x1010;
     public static final int AL_FALSE = 0;
     public static final int AL_TRUE = 1;
     public static final int AL_PITCH = 0x1003;

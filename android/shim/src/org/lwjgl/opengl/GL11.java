@@ -136,9 +136,28 @@ public final class GL11 {
         if (buf == null) {
             return null;
         }
-        ByteBuffer dup = buf.duplicate();
-        byte[] data = new byte[dup.remaining()];
-        dup.get(data);
+        Buffer dup = buf.duplicate();
+        if (dup instanceof FloatBuffer) {
+            FloatBuffer fb = (FloatBuffer) dup;
+            ByteBuffer bb = ByteBuffer.allocate(fb.remaining() * 4)
+                    .order(ByteOrder.nativeOrder());
+            for (int i = fb.position(); i < fb.limit(); i++) {
+                bb.putFloat(fb.get(i));
+            }
+            return bb.array();
+        }
+        if (dup instanceof IntBuffer) {
+            IntBuffer ib = (IntBuffer) dup;
+            ByteBuffer bb = ByteBuffer.allocate(ib.remaining() * 4)
+                    .order(ByteOrder.nativeOrder());
+            for (int i = ib.position(); i < ib.limit(); i++) {
+                bb.putInt(ib.get(i));
+            }
+            return bb.array();
+        }
+        ByteBuffer bb = (ByteBuffer) dup;
+        byte[] data = new byte[bb.remaining()];
+        bb.get(data);
         return data;
     }
 
@@ -330,7 +349,7 @@ public final class GL11 {
                 glBlendFunc(((Integer) a[1]).intValue(), ((Integer) a[2]).intValue());
                 break;
             case OP_ALPHA_FUNC:
-                glAlphaFunc(f(a, 1), f(a, 2));
+                glAlphaFunc(((Integer) a[1]).intValue(), f(a, 2));
                 break;
             case OP_LINE_WIDTH:
                 glLineWidth(f(a, 1));
@@ -538,7 +557,7 @@ public final class GL11 {
         if (rec(OP_COLOR_MATERIAL, Integer.valueOf(face), Integer.valueOf(mode))) {
             return;
         }
-        GLES10.glColorMaterial(face, mode);
+        // GLES1 has no glColorMaterial binding; MC's use is cosmetic here
     }
 
     public static void glCullFace(int mode) {
@@ -684,7 +703,7 @@ public final class GL11 {
         if (rec(OP_FOG_I, Integer.valueOf(pname), Integer.valueOf(param))) {
             return;
         }
-        GLES10.glFogi(pname, param);
+        GLES10.glFogx(pname, param);
     }
 
     public static void glFogf(int pname, float param) {
@@ -734,7 +753,7 @@ public final class GL11 {
                 Integer.valueOf(param))) {
             return;
         }
-        GLES10.glTexParameteri(target, pname, param);
+        GLES10.glTexParameterf(target, pname, param);
     }
 
     // ------------------------------------------------------------------
@@ -890,7 +909,7 @@ public final class GL11 {
         }
         Buffer tb = resolve(tpBufferId, tpOffset, tpClient, FLOAT_TYPE);
         if (tb != null) {
-            GLES10.glTexCoordPointer(tpSize, tpType, tpStride, tb);
+            GLES10.glTexCoordPointer(tpSize, FLOAT_TYPE, tpStride, tb);
         }
         GLES10.glDrawArrays(mode, first, count);
     }
@@ -944,7 +963,7 @@ public final class GL11 {
     }
 
     public static void glGetFloat(int pname, FloatBuffer params) {
-        GLES10.glGetFloatv(pname, params);
+        android.opengl.GLES11.glGetFloatv(pname, params);
     }
 
     public static void glGetInteger(int pname, IntBuffer params) {
