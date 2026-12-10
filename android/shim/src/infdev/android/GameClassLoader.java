@@ -60,7 +60,7 @@ public class GameClassLoader extends DexClassLoader {
                     };
                 }
             });
-        } catch (Exception e) {
+        } catch (Exception urlErr) {
             return null;
         }
     }
