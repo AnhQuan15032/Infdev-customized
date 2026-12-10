@@ -1,5 +1,7 @@
 package java.awt;
 
+import java.awt.image.ImageObserver;
+
 /** Android shim: base image type (only what drawImage/getSize need). */
 public abstract class Image {
     protected int width;
