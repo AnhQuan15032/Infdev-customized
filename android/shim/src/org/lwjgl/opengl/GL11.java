@@ -1039,9 +1039,11 @@ public final class GL11 {
     public static void glTexCoordPointer(int size, int stride, FloatBuffer pointer) {
         if (building != null && replayDepth == 0) {
             int elem = stride > 0 ? stride : size * typeBytes(FLOAT_TYPE);
-            boolean compile = rec(OP_TP_BUF, Integer.valueOf(size), Integer.valueOf(FLOAT_TYPE),
+            // Record layout must match exec()'s OP_TP_BUF case:
+            // [op, size, stride, data] — data at index 3.
+            boolean compile = rec(OP_TP_BUF, Integer.valueOf(size),
                     Integer.valueOf(stride), pointer);
-            registerLazy(building.get(building.size() - 1), 4, pointer, elem);
+            registerLazy(building.get(building.size() - 1), 3, pointer, elem);
             if (compile) {
                 return;
             }
