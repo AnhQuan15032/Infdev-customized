@@ -159,9 +159,13 @@ find "$OUT" "$OUT_JDK" -name '*.class' > build/android/apk-classes.txt
     $(cat build/android/apk-classes.txt)
 echo "== d8: game dex"
 find "$OUT_GLUE" -name '*.class' > build/android/glue-classes.txt
-"$D8" --release --min-api 21 --lib "$AJ" --classpath "$OUT:$OUT_JDK" \
+# CrashLog lives in the runtime dex; include it here too so d8 can
+# resolve glue->CrashLog refs (parent-first delegation picks the
+# runtime copy at load time)
+"$D8" --release --min-api 21 --lib "$AJ" \
     --output "$DEX_GAME" \
-    "$GAME_JAR" $(cat build/android/glue-classes.txt)
+    "$GAME_JAR" "$OUT/infdev/android/CrashLog.class" \
+    $(cat build/android/glue-classes.txt)
 
 # ---------------------------------------------------------------------------
 # 6. package + align + sign
