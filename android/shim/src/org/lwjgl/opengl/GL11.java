@@ -89,6 +89,34 @@ public final class GL11 {
     private static int nextList = 1;
     private static int replayDepth = 0;
 
+    // Lazily-materialized pointer records: when a client-array pointer is set
+    // inside a display list we keep the live Buffer reference instead of an
+    // eager snapshot, then copy exactly the drawn region at the next
+    // glDrawArrays. The tessellator's buffer never flips its limit, so an
+    // eager snapshot copies its full ~8 MB capacity per glyph list and fills
+    // the 256 MB Android heap after ~30 lists (the font builds one list per
+    // glyph). Stragglers (pointer set but never drawn in the list) are
+    // materialized at glEndList with a hard cap.
+    private static final ArrayList<LazyPtr> LAZY = new ArrayList<LazyPtr>();
+    private static final int STRAGGLER_CAP = 2 * 1024 * 1024;
+    private static final int REGION_CAP = 4 * 1024 * 1024;
+
+    private static final class LazyPtr {
+        final Object[] rec;
+        final int slot;
+        final Buffer src;
+        final int elemBytes;
+        long needed;
+
+        LazyPtr(Object[] rec, int slot, Buffer src, int elemBytes) {
+            this.rec = rec;
+            this.slot = slot;
+            this.src = src;
+            this.elemBytes = elemBytes;
+            this.needed = 0L;
+        }
+    }
+
     // ---- client array / VBO state ----
     private static int vpSize, vpType, vpStride;
     private static int vpBufferId;
@@ -164,6 +192,89 @@ public final class GL11 {
         byte[] data = new byte[bb.remaining()];
         bb.get(data);
         return data;
+    }
+
+    // Like snapshot(), but copies at most maxBytes from the buffer's current
+    // position (REGION_CAP as a final backstop). Used to materialize lazy
+    // pointer records with exactly the region a glDrawArrays will consume.
+    private static byte[] snapshotRegion(Buffer buf, long maxBytes) {
+        if (buf == null) {
+            return null;
+        }
+        if (maxBytes < 0L) {
+            maxBytes = 0L;
+        }
+        Buffer dup = buf.duplicate();
+        if (dup instanceof FloatBuffer) {
+            FloatBuffer fb = (FloatBuffer) dup;
+            long avail = (long) fb.remaining() * 4L;
+            int n = (int) Math.min(Math.min(avail, maxBytes), REGION_CAP) & ~3;
+            ByteBuffer bb = ByteBuffer.allocate(n).order(ByteOrder.nativeOrder());
+            int end = fb.position() + (n >>> 2);
+            for (int i = fb.position(); i < end; i++) {
+                bb.putFloat(fb.get(i));
+            }
+            return bb.array();
+        }
+        if (dup instanceof IntBuffer) {
+            IntBuffer ib = (IntBuffer) dup;
+            long avail = (long) ib.remaining() * 4L;
+            int n = (int) Math.min(Math.min(avail, maxBytes), REGION_CAP) & ~3;
+            ByteBuffer bb = ByteBuffer.allocate(n).order(ByteOrder.nativeOrder());
+            int end = ib.position() + (n >>> 2);
+            for (int i = ib.position(); i < end; i++) {
+                bb.putInt(ib.get(i));
+            }
+            return bb.array();
+        }
+        ByteBuffer bb = (ByteBuffer) dup;
+        int n = (int) Math.min(Math.min((long) bb.remaining(), maxBytes), REGION_CAP);
+        byte[] data = new byte[n];
+        bb.get(data);
+        return data;
+    }
+
+    private static int typeBytes(int type) {
+        if (type == UNSIGNED_BYTE || type == 0x1400 /* GL_BYTE */) {
+            return 1;
+        }
+        if (type == 0x1402 /* GL_SHORT */) {
+            return 2;
+        }
+        return 4;
+    }
+
+    private static void registerLazy(Object[] rec, int slot, Buffer src, int elemBytes) {
+        if (src == null) {
+            // null pointer: the record keeps the null, wrap(null) replays safely
+            return;
+        }
+        LAZY.add(new LazyPtr(rec, slot, src, elemBytes > 0 ? elemBytes : 1));
+    }
+
+    private static void materialize(LazyPtr p, long bytes) {
+        if (bytes > p.needed) {
+            p.needed = bytes;
+            p.rec[p.slot] = snapshotRegion(p.src, bytes);
+        }
+    }
+
+    private static void materializeDraw(int first, int count) {
+        long verts = (long) first + (long) count;
+        if (verts < 0L) {
+            return;
+        }
+        for (int i = 0; i < LAZY.size(); i++) {
+            LazyPtr p = LAZY.get(i);
+            materialize(p, p.elemBytes * verts);
+        }
+    }
+
+    private static void materializeStragglers() {
+        for (int i = 0; i < LAZY.size(); i++) {
+            materialize(LAZY.get(i), STRAGGLER_CAP);
+        }
+        LAZY.clear();
     }
 
     private static Buffer wrap(byte[] data, int type) {
@@ -251,6 +362,7 @@ public final class GL11 {
     // display lists
     // ------------------------------------------------------------------
     public static void glNewList(int list, int mode) {
+        LAZY.clear();
         building = new ArrayList<Object[]>();
         buildingId = list;
         buildingMode = mode;
@@ -258,6 +370,7 @@ public final class GL11 {
 
     public static void glEndList() {
         if (building != null) {
+            materializeStragglers();
             LISTS.put(Integer.valueOf(buildingId), building);
             building = null;
         }
@@ -841,8 +954,11 @@ public final class GL11 {
 
     public static void glVertexPointer(int size, int type, int stride, FloatBuffer pointer) {
         if (building != null && replayDepth == 0) {
-            if (rec(OP_VP_BUF, Integer.valueOf(size), Integer.valueOf(type),
-                    Integer.valueOf(stride), snapshot(pointer))) {
+            int elem = stride > 0 ? stride : size * typeBytes(type);
+            boolean compile = rec(OP_VP_BUF, Integer.valueOf(size), Integer.valueOf(type),
+                    Integer.valueOf(stride), pointer);
+            registerLazy(building.get(building.size() - 1), 4, pointer, elem);
+            if (compile) {
                 return;
             }
         }
@@ -867,8 +983,11 @@ public final class GL11 {
     public static void glColorPointer(int size, boolean normalized, int stride,
                                      ByteBuffer pointer) {
         if (building != null && replayDepth == 0) {
-            if (rec(OP_CP_BUF, Integer.valueOf(size), Integer.valueOf(UNSIGNED_BYTE),
-                    Integer.valueOf(stride), snapshot(pointer))) {
+            int elem = stride > 0 ? stride : size * typeBytes(UNSIGNED_BYTE);
+            boolean compile = rec(OP_CP_BUF, Integer.valueOf(size), Integer.valueOf(UNSIGNED_BYTE),
+                    Integer.valueOf(stride), pointer);
+            registerLazy(building.get(building.size() - 1), 4, pointer, elem);
+            if (compile) {
                 return;
             }
         }
@@ -888,8 +1007,11 @@ public final class GL11 {
 
     public static void glNormalPointer(int type, ByteBuffer pointer) {
         if (building != null && replayDepth == 0) {
-            if (rec(OP_NP_BUF, Integer.valueOf(type), Integer.valueOf(0),
-                    snapshot(pointer))) {
+            int elem = 3 * typeBytes(type);
+            boolean compile = rec(OP_NP_BUF, Integer.valueOf(type), Integer.valueOf(0),
+                    pointer);
+            registerLazy(building.get(building.size() - 1), 3, pointer, elem);
+            if (compile) {
                 return;
             }
         }
@@ -909,8 +1031,11 @@ public final class GL11 {
 
     public static void glTexCoordPointer(int size, int stride, FloatBuffer pointer) {
         if (building != null && replayDepth == 0) {
-            if (rec(OP_TP_BUF, Integer.valueOf(size), Integer.valueOf(FLOAT_TYPE),
-                    Integer.valueOf(stride), snapshot(pointer))) {
+            int elem = stride > 0 ? stride : size * typeBytes(FLOAT_TYPE);
+            boolean compile = rec(OP_TP_BUF, Integer.valueOf(size), Integer.valueOf(FLOAT_TYPE),
+                    Integer.valueOf(stride), pointer);
+            registerLazy(building.get(building.size() - 1), 4, pointer, elem);
+            if (compile) {
                 return;
             }
         }
@@ -918,6 +1043,9 @@ public final class GL11 {
     }
 
     public static void glDrawArrays(int mode, int first, int count) {
+        if (building != null && replayDepth == 0 && !LAZY.isEmpty()) {
+            materializeDraw(first, count);
+        }
         if (rec(OP_DRAW, Integer.valueOf(mode), Integer.valueOf(first),
                 Integer.valueOf(count))) {
             return;

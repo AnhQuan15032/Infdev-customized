@@ -38,8 +38,12 @@ public final class CrashLog {
     }
 
     public static void stage(String msg) {
-        String line = String.format("[%5.1fs] %s",
-                (System.currentTimeMillis() - bootStarted) / 1000.0, msg);
+        Runtime rt = Runtime.getRuntime();
+        long usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L);
+        long maxMb = rt.maxMemory() / (1024L * 1024L);
+        String line = String.format("[%5.1fs] %s (heap %d/%dMB)",
+                (System.currentTimeMillis() - bootStarted) / 1000.0, msg,
+                usedMb, maxMb);
         Log.i(TAG, line);
         append("boot.log", line + "\n");
     }
