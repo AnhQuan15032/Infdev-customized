@@ -155,14 +155,17 @@ rm -rf "$DEX_APK" "$DEX_GAME"
 mkdir -p "$DEX_APK" "$DEX_GAME"
 echo "== d8: runtime dex"
 find "$OUT" "$OUT_JDK" -name '*.class' > build/android/apk-classes.txt
-"$D8" --release --min-api 21 --lib "$AJ" --output "$DEX_APK" \
+run_logged build/android/d8-apk.log \
+    "$D8" --release --min-api 21 --lib "$AJ" --output "$DEX_APK" \
     $(cat build/android/apk-classes.txt)
 echo "== d8: game dex"
 find "$OUT_GLUE" -name '*.class' > build/android/glue-classes.txt
+ls -la "$OUT/infdev/android/CrashLog.class"
 # CrashLog lives in the runtime dex; include it here too so d8 can
 # resolve glue->CrashLog refs (parent-first delegation picks the
 # runtime copy at load time)
-"$D8" --release --min-api 21 --lib "$AJ" \
+run_logged build/android/d8-game.log \
+    "$D8" --release --min-api 21 --lib "$AJ" \
     --output "$DEX_GAME" \
     "$GAME_JAR" "$OUT/infdev/android/CrashLog.class" \
     $(cat build/android/glue-classes.txt)
@@ -177,7 +180,8 @@ cp "$GAME_JAR" "$STAGE/assets/game.jar"
 cp "$DEX_GAME/classes.dex" "$STAGE/assets/game-classes.dex"
 
 echo "== aapt2 link"
-"$AAPT2" link \
+run_logged build/android/aapt2.log \
+    "$AAPT2" link \
     --manifest android/app/AndroidManifest.xml \
     -I "$AJ" \
     -A "$STAGE/assets" \
@@ -189,7 +193,9 @@ echo "== add classes.dex"
 (cd "$DEX_APK" && zip -X -q "$ROOT/build/android/base.apk" classes.dex)
 
 echo "== zipalign"
-"$ZIPALIGN" -f 4 "$ROOT/build/android/base.apk" "$ROOT/build/android/aligned.apk"
+run_logged build/android/zipalign.log \
+    "$ZIPALIGN" -f 4 "$ROOT/build/android/base.apk" \
+    "$ROOT/build/android/aligned.apk"
 
 KEYSTORE="$ROOT/build/android/debug.jks"
 if [ ! -f "$KEYSTORE" ]; then
@@ -201,11 +207,13 @@ if [ ! -f "$KEYSTORE" ]; then
 fi
 
 echo "== apksigner"
-"$APKSIGNER" sign \
+run_logged build/android/apksigner.log \
+    "$APKSIGNER" sign \
     --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
     --out "$ROOT/build/android/infdev-godmode.apk" \
     "$ROOT/build/android/aligned.apk"
-"$APKSIGNER" verify "$ROOT/build/android/infdev-godmode.apk"
+run_logged build/android/apksigner-verify.log \
+    "$APKSIGNER" verify "$ROOT/build/android/infdev-godmode.apk"
 
 echo "== APK built:"
 ls -la "$ROOT/build/android/infdev-godmode.apk"
