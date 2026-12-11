@@ -167,7 +167,7 @@ ls -la "$OUT/infdev/android/CrashLog.class"
 run_logged build/android/d8-game.log \
     "$D8" --release --min-api 21 --lib "$AJ" \
     --output "$DEX_GAME" \
-    "$GAME_JAR" "$OUT/infdev/android/CrashLog.class" \
+    "$GAME_JAR" "$OUT"/infdev/android/CrashLog*.class \
     $(cat build/android/glue-classes.txt)
 
 # ---------------------------------------------------------------------------
