@@ -192,7 +192,11 @@ public final class GL11 {
             if (off < 0 || off > data.length) {
                 return null;
             }
+            // slice() first: position 0, limit = remaining bytes, so the
+            // float view and the native pointer arithmetic always agree
             ByteBuffer bb = ByteBuffer.wrap(data, off, data.length - off)
+                    .order(ByteOrder.nativeOrder())
+                    .slice()
                     .order(ByteOrder.nativeOrder());
             return type == FLOAT_TYPE ? bb.asFloatBuffer() : bb;
         }

@@ -8,9 +8,15 @@ public final class GameMain {
     }
 
     public static void start(int width, int height) {
-        AndroidGame game = new AndroidGame(width, height);
-        Thread t = new Thread(game, "Infdev");
-        t.setPriority(Thread.NORM_PRIORITY);
-        t.start();
+        infdev.android.CrashLog.stage("GameMain.start " + width + "x" + height);
+        try {
+            AndroidGame game = new AndroidGame(width, height);
+            Thread t = new Thread(game, "Infdev");
+            t.setPriority(Thread.NORM_PRIORITY);
+            t.start();
+            infdev.android.CrashLog.stage("game thread started");
+        } catch (Throwable e) {
+            infdev.android.CrashLog.record("GameMain.start failed", e);
+        }
     }
 }

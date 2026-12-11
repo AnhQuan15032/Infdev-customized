@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.res.AssetManager;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Handler;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
@@ -30,6 +31,10 @@ public class MainActivity extends Activity {
 
     private SurfaceView surfaceView;
     private volatile boolean gameStarted = false;
+    private TextView overlay;
+    private final Handler uiHandler = new Handler();
+    private long gameBootAt;
+    private boolean overlayActive;
 
     // movement stick state (bottom-left zone)
     private static final int MOVE_NONE = 0;
@@ -62,8 +67,13 @@ public class MainActivity extends Activity {
         // game directory: filesDir behaves like user.home/.minecraft
         System.setProperty("user.home", getFilesDir().getAbsolutePath());
 
+        CrashLog.install(this);
+        CrashLog.clearCrash();
+        CrashLog.stage("onCreate");
+
         try {
             prepareGameFiles();
+            CrashLog.stage("assets ready");
         } catch (Throwable t) {
             TextView err = new TextView(this);
             err.setText("Failed to extract game: " + t);
@@ -78,6 +88,7 @@ public class MainActivity extends Activity {
             public void surfaceCreated(SurfaceHolder holder) {
                 int w = holder.getSurfaceFrame().width();
                 int h = holder.getSurfaceFrame().height();
+                CrashLog.stage("surface " + w + "x" + h);
                 AndroidGL.setSurface(holder.getSurface(), w, h);
             }
 
@@ -94,9 +105,53 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.addView(surfaceView);
         root.addView(buildHud());
+        overlay = new TextView(this);
+        overlay.setTextColor(Color.RED);
+        overlay.setBackgroundColor(Color.BLACK);
+        overlay.setTextSize(11);
+        overlay.setPadding(16, 16, 16, 16);
+        overlay.setVisibility(View.GONE);
+        FrameLayout.LayoutParams olp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT);
+        overlay.setLayoutParams(olp);
+        root.addView(overlay);
         setContentView(root);
 
         startGame();
+        uiHandler.postDelayed(poll, 500);
+    }
+
+    private final Runnable poll = new Runnable() {
+        public void run() {
+            String crash = CrashLog.readCrash();
+            if (crash != null) {
+                showOverlay(crash);
+                return;
+            }
+            String boot = CrashLog.readBoot();
+            if (boot != null && !boot.contains("first frame")
+                    && System.currentTimeMillis() - gameBootAt > 10000L) {
+                showOverlay("stalled before first frame:\n\n" + boot);
+                uiHandler.postDelayed(this, 500);
+                return;
+            }
+            if (overlayActive && boot != null && boot.contains("first frame")) {
+                overlay.setVisibility(View.GONE);
+                overlayActive = false;
+            }
+            uiHandler.postDelayed(this, 500);
+        }
+    };
+
+    private void showOverlay(String text) {
+        if (overlay == null) {
+            return;
+        }
+        overlayActive = true;
+        overlay.setText(text);
+        overlay.setVisibility(View.VISIBLE);
+        overlay.bringToFront();
     }
 
     private View buildHud() {
@@ -179,6 +234,8 @@ public class MainActivity extends Activity {
             return;
         }
         gameStarted = true;
+        gameBootAt = System.currentTimeMillis();
+        CrashLog.stage("boot thread");
         final File jar = new File(getFilesDir(), GAME_JAR);
         final File dex = new File(getFilesDir(), GAME_DEX);
         final File opt = getDir("odex", MODE_PRIVATE);
@@ -188,18 +245,21 @@ public class MainActivity extends Activity {
                     GameClassLoader gcl = new GameClassLoader(
                             dex.getAbsolutePath(), opt.getAbsolutePath(), null,
                             MainActivity.class.getClassLoader(), jar);
+                    CrashLog.stage("class loader ready");
                     Class<?> main = gcl.loadClass("GameMain");
                     java.lang.reflect.Method m =
                             main.getMethod("start", int.class, int.class);
+                    CrashLog.stage("GameMain resolved");
                     int w = surfaceView.getWidth();
                     int h = surfaceView.getHeight();
                     if (w <= 0 || h <= 0) {
                         w = 854;
                         h = 480;
                     }
+                    CrashLog.stage("calling GameMain.start " + w + "x" + h);
                     m.invoke(null, Integer.valueOf(w), Integer.valueOf(h));
                 } catch (Throwable t) {
-                    android.util.Log.e("Infdev", "game boot failed", t);
+                    CrashLog.record("game boot failed", t);
                 }
             }
         }, "Infdev-Boot").start();

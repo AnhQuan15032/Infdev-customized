@@ -131,7 +131,8 @@ rm -rf "$OUT_GLUE"
 mkdir -p "$OUT_GLUE"
 echo "== compiling game glue"
 run_logged build/android/javac-glue.log \
-    javac -g -nowarn -source 8 -target 8 -cp "$GAME_JAR" -d "$OUT_GLUE" android/game/src/*.java
+    javac -g -nowarn -source 8 -target 8 -cp "$GAME_JAR:$OUT:$AJ" \
+    -d "$OUT_GLUE" android/game/src/*.java
 
 # ---------------------------------------------------------------------------
 # 4. linkcheck gate: game + shims + glue vs real android.jar
@@ -158,7 +159,8 @@ find "$OUT" "$OUT_JDK" -name '*.class' > build/android/apk-classes.txt
     $(cat build/android/apk-classes.txt)
 echo "== d8: game dex"
 find "$OUT_GLUE" -name '*.class' > build/android/glue-classes.txt
-"$D8" --release --min-api 21 --lib "$AJ" --output "$DEX_GAME" \
+"$D8" --release --min-api 21 --lib "$AJ" --classpath "$OUT:$OUT_JDK" \
+    --output "$DEX_GAME" \
     "$GAME_JAR" $(cat build/android/glue-classes.txt)
 
 # ---------------------------------------------------------------------------

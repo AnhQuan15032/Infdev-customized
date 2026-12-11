@@ -75,6 +75,7 @@ public final class AndroidGL {
 
     /** Called from the game thread by Display.create(). */
     public static void ensureContext() throws org.lwjgl.LWJGLException {
+        CrashLog.stage("Display.create: waiting for surface");
         synchronized (LOCK) {
             long deadline = System.currentTimeMillis() + 15000L;
             while (surface == null && !surfaceLost) {
@@ -95,6 +96,7 @@ public final class AndroidGL {
         try {
             initEgl();
             active = true;
+            CrashLog.stage("GL context ready");
         } catch (Throwable t) {
             active = false;
             throw new org.lwjgl.LWJGLException("EGL init failed: " + t, t);
@@ -142,14 +144,21 @@ public final class AndroidGL {
             throw new IllegalStateException("eglMakeCurrent failed: 0x"
                     + Integer.toHexString(egl.eglGetError()));
         }
+        CrashLog.stage("makeCurrent ok");
         // (no eglSwapInterval in the EGL10 Java binding; the window
         // surface swaps are vsync'd by default on Android)
     }
+
+    private static boolean firstSwapDone;
 
     /** Called from the game thread by Display.swapBuffers(). */
     public static void swap() {
         if (egl == null || eglSurface == null) {
             return;
+        }
+        if (!firstSwapDone) {
+            firstSwapDone = true;
+            CrashLog.stage("first frame");
         }
         synchronized (LOCK) {
             if (surface == null) {
