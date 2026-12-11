@@ -272,7 +272,14 @@ public final class GL11 {
 
     private static void materializeStragglers() {
         for (int i = 0; i < LAZY.size(); i++) {
-            materialize(LAZY.get(i), STRAGGLER_CAP);
+            LazyPtr p = LAZY.get(i);
+            // Only pointers never consumed by a glDrawArrays need a fallback
+            // copy here — records already materialized with their exact drawn
+            // region must NOT be re-copied up to the cap (that re-introduced
+            // ~2MB per glyph list and refilled the heap).
+            if (p.needed == 0L) {
+                materialize(p, STRAGGLER_CAP);
+            }
         }
         LAZY.clear();
     }
